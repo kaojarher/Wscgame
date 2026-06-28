@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WSC 世界虹吸咖啡大賽：黃金萃取模擬器</title>
+    <style>
+        :root {
+            --primary: #A1887F;
+            --dark: #2D1B10;
+            --accent: #FFB300;
+            
+            /* ======================================================== */
+            /* 🏆 核心圖資檔名更新部分                                  */
+            /* ======================================================== */
+            --bg-grid-0: url('atlas_coffee_mastery.png'); /* 正面：21格精品豆/飲品圖鑑 */
+            --bg-grid-1: url('atlas_card_back_wsc.png');    /* 背面：21格WSC官方牌背 */
+            /* ======================================================== */
+            
+            --liquid-color: #4E342E;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #150D0A; margin: 0; padding: 10px;
+            display: flex; flex-direction: column; align-items: center; min-height: 100vh;
+            color: #eee;
+        }
+
+        h1 { color: #fff; margin: 5px 0 10px 0; font-size: 1.5rem; text-align: center; text-shadow: 0 0 10px var(--accent); }
+        .view-panel { background: #231510; padding: 15px; border-radius: 12px; box-shadow: 0 4px 25px rgba(0,0,0,0.6); width: 100%; max-width: 780px; text-align: center; position: relative; border: 1px solid #3D251C;}
+        .hidden { display: none !important; }
+        h3 { font-size: 1.1rem; margin-top: 5px; color: var(--accent); }
+        p { font-size: 0.9rem; color: #ccc; margin: 5px 0; }
+
+        /* 頂部控制列 */
+        .top-control-bar {
+            width: 100%; max-width: 780px; display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 10px; background: #2D1B10; padding: 8px 15px; border-radius: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        }
+        .music-btn {
+            background: #4E342E; border: 1px solid #5D4037; color: var(--accent); padding: 6px 12px; border-radius: 15px; font-size: 12px; font-weight: bold; cursor: pointer;
+        }
+        .db-action-group { display: flex; gap: 8px; }
+        .db-btn { background: #3D251C; border: 1px solid #5D4037; color: #eee; padding: 5px 10px; border-radius: 6px; font-size: 11px; cursor: pointer; font-weight: 500; }
+
+        /* WSC 賽制模式切換 */
+        .mode-selector { display: flex; justify-content: center; gap: 15px; margin: 10px 0; }
+        .mode-tab { padding: 8px 20px; border: 2px solid var(--primary); background: #231510; color: var(--primary); font-weight: bold; border-radius: 20px; cursor: pointer; transition: 0.3s; }
+        .mode-tab.active { background: var(--primary); color: white; border-color: var(--accent); }
+
+        /* 選手豆/配方網格 */
+        .grid-select { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 15px 0; perspective: 1500px; }
+        @media (min-width: 500px) { .grid-select { grid-template-columns: repeat(4, 1fr); } }
+        @media (min-width: 680px) { .grid-select { grid-template-columns: repeat(7, 1fr); gap: 8px; } }
+
+        .character-card { height: 140px; position: relative; transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+        .character-card.flipped { transform: rotateY(180deg); }
+        .card-front, .card-back { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; border-radius: 8px; border: 2px solid #5D4037; padding: 6px; background: #2D1B10; }
+        .card-front { z-index: 2; transform: rotateY(0deg); cursor: pointer; }
+        .card-front .avatar { width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--primary); display: inline-block; background-size: 700% 300%; background-repeat: no-repeat; }
+        .character-card.selected .card-front { border-color: var(--accent); background: #4E342E; }
+        .character-card.selected-captain .card-front { border-color: #FF5252; background: #3E2723; }
+        .character-card.selected-captain .card-front::after { content: '★指定豆'; position: absolute; top: 2px; right: 2px; background: #FF5252; color: white; font-size: 8px; padding: 1px 3px; border-radius: 3px; }
+        .card-front p { margin: 2px 0; font-size: 11px; font-weight: bold; color: #fff;}
+        .card-back { transform: rotateY(180deg); background: #2D1B10; }
+        .card-back .avatar { width: 100%; height: 55px; border-radius: 4px; background-size: 700% 300%; background-repeat: no-repeat; }
+        .card-back .mini-stats { font-size: 9px; color: #ddd; text-align: left; width: 100%; line-height: 1.2; margin: 2px 0; }
+
+        /* 賽事公告列 */
+        .status-announcement { background: #3E2723; border-left: 5px solid var(--accent); padding: 10px; margin: 10px 0; border-radius: 4px; text-align: left; font-size: 0.95rem; color: #fff; }
+        .btn { background: var(--primary); color: white; border: none; padding: 12px 35px; font-size: 16px; border-radius: 25px; cursor: pointer; font-weight: bold; box-shadow: 0 4px 6px rgba(0,0,0,0.3); width: 100%; max-width: 320px; margin: 10px auto; display: block; }
+        .btn:disabled { background: #555; cursor: not-allowed; color: #888; }
+
+        /* 專業 WSC 虹吸管沖煮模擬艙 */
+        .stadium-container { 
+            background: radial-gradient(circle, #3E2723 0%, #150D0A 90%); padding: 20px; border-radius: 20px; margin: 25px auto; 
+            position: relative; overflow: hidden; width: 320px; height: 320px; 
+            border: 6px solid #5D4037; display: flex; flex-direction: column; justify-content: space-between; align-items: center; 
+            box-shadow: inset 0 0 40px rgba(0,0,0,0.8), 0 0 20px rgba(255,179,0,0.2); 
+        }
+
+        /* 虹吸上下壺與玻璃管模擬 */
+        .syphon-glass-structure {
+            position: absolute; width: 80px; height: 260px; top: 30px;
+            border-left: 2px dashed rgba(255,255,255,0.1); border-right: 2px dashed rgba(255,255,255,0.1);
+            pointer-events: none; z-index: 1;
+        }
+        
+        /* 萃取室水流與顆粒 */
+        .beyblade { 
+            position: absolute; display: flex; flex-direction: column; align-items: center; 
+            transition: all 0.05s linear; will-change: left, top; z-index: 3;
+        }
+        
+        /* 咖啡粉對流核心（強烈旋轉特效） */
+        .beyblade .avatar { 
+            width: 45px; height: 45px; border-radius: 50%; 
+            border: 3px dashed var(--accent);
+            background-size: 700% 300%; background-repeat: no-repeat; 
+            box-shadow: 0 0 15px rgba(255,255,255,0.4), inset 0 0 10px rgba(0,0,0,0.5);
+            -webkit-animation: spin-effect 0.2s linear infinite !important;
+            animation: spin-effect 0.2s linear infinite !important; 
+        }
+        .p2-blade .avatar { border-color: #8D6E63; }
+
+        /* 水位動態遮罩層 */
+        .water-level-mask {
+            position: absolute; left: 0; bottom: 0; width: 100%;
+            background: linear-gradient(to top, rgba(78,52,46,0.85) 0%, rgba(141,110,99,0.6) 100%);
+            transition: height 0.5s ease; pointer-events: none; z-index: 2;
+        }
+
+        /* 攪拌打擊區按鈕 */
+        .stir-action-btn {
+            position: absolute; top: 10px; background: #FF5252; color: #fff;
+            border: none; padding: 4px 10px; border-radius: 10px; font-size: 11px;
+            font-weight: bold; cursor: pointer; z-index: 10; box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+        }
+
+        @-webkit-keyframes spin-effect {
+            0% { -webkit-transform: rotate(0deg); transform: rotate(0deg); }
+            100% { -webkit-transform: rotate(360deg); transform: rotate(360deg); }
+        }
+        @keyframes spin-effect {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .p1-blade { left: 80px; top: 80px; }
+        .p2-blade { right: 80px; top: 120px; }
+
+        .score-board { display: flex; justify-content: space-between; width: 100%; max-width: 450px; margin: 0 auto; font-size: 15px; font-weight: bold; background: #2D1B10; padding: 10px; border-radius: 8px; border: 1px solid #5D4037; }
+        .score-vs { color: var(--accent); }
+
+        /* 頒獎台 / WSC 榮譽榜 */
+        .podium { display: flex; justify-content: center; align-items: flex-end; margin: 20px 0; height: 160px; }
+        .podium-place { display: flex; flex-direction: column; align-items: center; margin: 0 8px; width: 85px; }
+        .podium-place .avatar { width: 55px; height: 55px; border-radius: 50%; border: 2px solid white; background-size: 700% 300%; background-repeat: no-repeat; }
+        .podium-block { width: 100%; color: white; font-weight: bold; font-size: 14px; display: flex; justify-content: center; align-items: center; margin-top: 8px; border-radius: 6px 6px 0 0; text-align: center; padding: 4px 0; }
+        .p-1 { height: 80px; background: #FFD700; order: 2; color: #000; }
+        .p-2 { height: 60px; background: #C0C0C0; order: 1; color: #000; }
+        .p-3 { height: 40px; background: #CD7F32; order: 3; color: #000; }
+        
+        .result-list { text-align: left; width: 100%; max-width: 450px; margin: 0 auto 15px auto; }
+        .result-item { display: flex; align-items: center; padding: 8px; border-bottom: 1px solid #3D251C; }
+        .result-item strong { min-width: 90px; font-size: 0.9rem; color: var(--accent); }
+        .result-item span { margin-left: 15px; font-weight: bold; font-size: 0.9rem; flex: 1; }
+        .result-item .avatar { border-radius: 50%; background-size: 700% 300%; background-repeat: no-repeat; border: 1px solid #5D4037; }
+        
+        /* 互動按鈕 */
+        .card-actions { display: flex; gap: 4px; width: 100%; justify-content: space-between; }
+        .action-sub-btn { padding: 3px 0; font-size: 9px; border: none; border-radius: 4px; background: #4E342E; color: #fff; font-weight: bold; cursor: pointer; text-align: center;}
+        .action-sub-btn.join-btn { background: var(--primary); color: white; width: 45%; }
+        .action-sub-btn.flip-btn { background: #3D251C; color: #fff; width: 45%; }
+        .action-sub-btn.full-btn { background: #5D4037; color: white; width: 100%; margin-top: 3px;}
+        .clear-db-btn { background: none; border: none; color: #FF8A80; text-decoration: underline; font-size: 11px; cursor: pointer; margin-top: 15px; display: block; margin-left: auto; margin-right: auto;}
+
+        /* 數據大彈窗 */
+        .fullscreen-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.95); z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.4s ease; padding: 15px;}
+        .fullscreen-overlay.active { opacity: 1; pointer-events: auto; }
+        
+        .fullscreen-card-container { width: 260px; height: 380px; perspective: 1500px; cursor: pointer; margin-bottom: 15px; }
+        .fullscreen-card { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.7); }
+        .fullscreen-card.flipped { transform: rotateY(180deg); }
+        
+        .fs-face-front, .fs-face-back { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 16px; overflow: hidden; border: 4px solid #5D4037; background: #2D1B10; }
+        .fs-face-front { z-index: 2; transform: rotateY(0deg); }
+        .fs-face-back { transform: rotateY(180deg); }
+        .fs-avatar { width: 100%; height: 100%; background-size: 700% 300%; background-repeat: no-repeat; }
+        
+        .stat-overlay { background: #2D1B10; padding: 15px; border-radius: 12px; width: 100%; max-width: 380px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); color: #fff; text-align: center; border: 1px solid #5D4037; }
+        .stat-grid-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px; }
+        .stat-text { background: #231510; padding: 6px; border-radius: 4px; text-align: left; padding-left: 12px;}
+        .stat-text span { color: var(--accent); font-weight: bold; font-size: 15px; font-family: monospace; }
+        .fs-tip { font-size: 11px; color: #A1887F; margin: 4px 0 10px 0; font-style: italic; }
+        .close-fs-btn { background: #FF5252; color: white; border: none; padding: 8px 20px; font-size: 12px; border-radius: 15px; cursor: pointer; font-weight: bold; margin-top: 10px; width: 100%; }
+    </style>
+</head>
+<body>
+
+    <h1>🏆 WSC 世界虹吸咖啡大賽：大師極限萃取 ⚙️</h1>
+
+    <div class="top-control-bar">
+        <button class="music-btn" id="music-toggle-btn" onclick="toggleSynthMusic(event)">🎮 啟動晶片音效：Lobby 模式 🔌</button>
+        <div class="db-action-group">
+            <button class="db-btn" onclick="exportJSON()">📥 備份大賽 JSON</button>
+            <button class="db-btn" onclick="document.getElementById('import-input').click()">📤 還原大賽 JSON</button>
+            <input type="file" id="import-input" accept=".json" class="hidden" onchange="importJSON(this)">
+        </div>
+    </div>
+
+    <div class="mode-selector" id="mode-selector-bar">
+        <button class="mode-tab active" id="tab-single" onclick="switchGameMode('single')">🥇 經典單品豆賽事 (選4款)</button>
+        <button class="mode-tab" id="tab-relay" onclick="switchGameMode('relay')">🔥 創意咖啡大師賽 (選3款)</button>
+    </div>
+
+    <div id="setup-view" class="view-panel">
+        <h3 id="lobby-title">【選手備賽區】請從21款精品中挑選 4 款準備進行 WSC 沖煮展演</h3>
+        <p id="select-tip">目前已選擇：0 / 4 款</p>
+        <div class="grid-select" id="grid-select"></div>
+        <button id="start-btn" class="btn" disabled onclick="triggerRaceStart()">進入賽場，計時開始！</button>
+        <button class="clear-db-btn" onclick="clearData()">⚠️ 清除地端所有世界賽事榮譽紀錄</button>
+    </div>
+
+    <div id="race-view" class="view-panel hidden">
+        <h3 id="race-title">WSC 技術評審審查中...</h3>
+        
+        <div class="score-board">
+            <span id="p1-name">指定精品豆</span>
+            <span id="score-text">當前萃取階段</span>
+            <span id="p2-name">熱對流狀態</span>
+        </div>
+
+        <div class="stadium-container" id="stadium">
+            <button class="stir-action-btn" id="stir-btn" onclick="playerManualStir()">🌀 手動十字攪拌！</button>
+            <div class="syphon-glass-structure"></div>
+            <div class="water-level-mask" id="water-mask" style="height: 100%;"></div>
+            
+            <div class="beyblade p1-blade" id="p1-node">
+                <div class="avatar" id="p1-avatar"></div>
+            </div>
+            <div class="beyblade p2-blade" id="p2-node">
+                <div class="avatar" id="p2-avatar"></div>
+            </div>
+        </div>
+
+        <div class="status-announcement" id="race-announcement">準備上壺...</div>
+        <button id="next-stage-btn" class="btn hidden" onclick="advanceStage()">前進下一輪展演</button>
+    </div>
+
+    <div id="result-view" class="view-panel hidden">
+        <h2 id="result-header">🏆 WSC 大賽總結算頒獎台 🏆</h2>
+        <p>（賽事感官得點數據已即時同步更新保存至品項圖鑑中）</p>
+        <div class="podium" id="podium"></div>
+        <div class="result-list" id="result-list"></div>
+        <button class="btn" onclick="resetGame()">返回備賽大廳</button>
+    </div>
+
+    <div class="fullscreen-overlay" id="fs-overlay" onclick="closeFullscreen()">
+        <div class="fullscreen-card-container" onclick="event.stopPropagation(); flipFullscreenCard();">
+            <div class="fullscreen-card" id="fs-card">
+                <div class="fs-face-front"><div class="fs-avatar" id="fs-img-front"></div></div>
+                <div class="fs-face-back"><div class="fs-avatar" id="fs-img-back"></div></div>
+            </div>
+        </div>
+        <div class="stat-overlay" onclick="event.stopPropagation();">
+            <p id="fs-title" style="margin:2px 0; font-weight:bold; color:var(--accent); font-size:16px;">WSC 賽事圖鑑</p>
+            <p class="fs-tip">💡 點擊上方大卡片可進行 3D 翻轉檢視品項</p>
+            <div class="stat-grid-layout">
+                <div class="stat-text">總出賽次數：<span id="fs-stat-m">0</span> 次</div>
+                <div class="stat-text">評審好評數：<span id="fs-stat-q">0</span> 次</div>
+                <div class="stat-text">最高總得分：<span id="fs-stat-g">0</span> 分</div>
+                <div class="stat-text">歷史最高名次：<span id="fs-stat-b">-</span></div>
+            </div>
+            <button class="close-fs-btn" onclick="closeFullscreen()">關閉圖鑑放大</button>
+        </div>
+    </div>
+
+    <script>
+        const totalRunners = 21;
+        const cols = 7;
+        let gameMode = 'single'; 
+        const poolRunners = []; 
+        let qualifiedRunners = []; 
+        let currentMatchRunners = []; 
+        let currentStage = 'Semi1'; 
+        let extractionPhase = 'heat'; // heat, stir1, stir2, drawdown, serve
+        let userStirCount = 0;
+        let currentDrawdownHeight = 100;
+        let matchScore = { p1: 0, p2: 0 };
+        let raceInterval;
+
+        let relayMatchIndex = 0; 
+        let relayScores = { user: 0, cpu: 0 };
+        let cpuTeamRunners = [];
+
+        const coffeeMenu = [
+            "巴拿馬藝伎 (Geisha)", "耶加雪菲 (Yirgacheffe)", "牙買加藍山 (Blue Mt.)", "蘇門答臘曼特寧", "肯亞 AA", "哥倫比亞特級", "黃金曼巴配方",
+            "經典美式 (Esp.)", "拿鐵咖啡 (Latte)", "卡布奇諾", "焦糖瑪奇朵", "法式摩卡", "維也納皇家", "愛爾蘭威士忌咖啡",
+            "巴西聖多斯", "哥斯大黎加塔拉珠", "瓜地馬拉安地瓜", "炭焙頂級曼特寧", "冰滴精華", "南洋白咖啡", "經典日式歐蕾"
+        ];
+
+        /* ==================== ⚡ 晶片音效引擎 ==================== */
+        let audioCtx = null;
+        let sequencerStep = 0;
+        let sequencerTimer = null;
+        let isSynthMuted = true;
+        let synthMode = 'lobby'; 
+
+        const lobbyMelody = [523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 987.77, 1046.50];
+        const lobbySequence = [0, 2, 4, 2, 5, 4, 2, 4, 7, 6, 5, 4, 3, 2, 1, 0];
+
+        function toggleSynthMusic(event) {
+            if (event) event.stopPropagation();
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            isSynthMuted = !isSynthMuted;
+            const btn = document.getElementById('music-toggle-btn');
+            if (isSynthMuted) {
+                btn.innerText = "🎮 音樂：已關閉 🔇"; btn.style.background = "#4E342E"; stopSequencer();
+            } else {
+                btn.innerText = `🎮 音樂：WSC 賽事律動(${synthMode.toUpperCase()}) 🔊`; btn.style.background = "#2D1B10"; audioCtx.resume(); startSequencer();
+            }
+        }
+
+        function startSequencer() {
+            stopSequencer();
+            let tempo = synthMode === 'lobby' ? 140 : 100;
+            sequencerTimer = setInterval(() => {
+                if (isSynthMuted || !audioCtx) return;
+                playSynthTone();
+            }, tempo);
+        }
+
+        function playSynthTone() {
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.connect(gainNode); gainNode.connect(audioCtx.destination);
+            osc.type = 'triangle'; 
+
+            if (synthMode === 'lobby') {
+                const noteIndex = lobbySequence[sequencerStep % lobbySequence.length];
+                osc.frequency.setValueAtTime(lobbyMelody[noteIndex], audioCtx.currentTime);
+                gainNode.gain.setValueAtTime(0.02, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.15);
+            } else {
+                const baseFreq = (sequencerStep % 4 === 0) ? 440 : 220;
+                osc.frequency.setValueAtTime(baseFreq + (Math.random() * 30), audioCtx.currentTime);
+                gainNode.gain.setValueAtTime(0.03, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.08);
+            }
+            sequencerStep++;
+        }
+
+        function stopSequencer() { if (sequencerTimer) { clearInterval(sequencerTimer); sequencerTimer = null; } }
+        function updateSynthState(mode) {
+            synthMode = mode;
+            const btn = document.getElementById('music-toggle-btn');
+            if(!isSynthMuted) {
+                btn.innerText = `🎮 音樂：WSC 賽事律動(${mode.toUpperCase()}) 🔊`;
+                startSequencer();
+            }
+        }
+
+        /* ==================== 💾 地端賽事資料庫 ==================== */
+        let statsDB = JSON.parse(localStorage.getItem('wsc_syphon_db_v1'));
+        if (!statsDB) { initDefaultDB(); }
+        function initDefaultDB() {
+            statsDB = {};
+            for (let i = 0; i < totalRunners; i++) {
+                statsDB[i] = { matches: 0, qualified: 0, gold: 0, bestPlace: '-' };
+            }
+            localStorage.setItem('wsc_syphon_db_v1', JSON.stringify(statsDB));
+        }
+
+        function switchGameMode(mode) {
+            gameMode = mode;
+            poolRunners.length = 0; qualifiedRunners.length = 0;
+            document.getElementById('tab-single').className = mode === 'single' ? 'mode-tab active' : 'mode-tab';
+            document.getElementById('tab-relay').className = mode === 'relay' ? 'mode-tab active' : 'mode-tab';
+            
+            document.getElementById('lobby-title').innerText = mode === 'single' ? '【選手備賽區】請從21款精品中挑選 4 款準備進行 WSC 單品組展演' : '【創意咖啡組】請點選 3 款核心風味元素進行多層次連續出杯展演';
+            document.getElementById('start-btn').innerText = mode === 'single' ? '開啟單品組展演沖煮' : '開啟創意組展演沖煮';
+            
+            updateSelectTip();
+            renderCharacterCards();
+        }
+
+        function updateSelectTip() {
+            const req = gameMode === 'single' ? 4 : 3;
+            document.getElementById('select-tip').innerText = `目前已選擇：${poolRunners.length} / ${req} 款精品品項`;
+            document.getElementById('start-btn').disabled = poolRunners.length !== req;
+        }
+
+        const gridSelect = document.getElementById('grid-select');
+        renderCharacterCards();
+
+        function renderCharacterCards() {
+            gridSelect.innerHTML = '';
+            for (let i = 0; i < totalRunners; i++) {
+                const r = Math.floor(i / cols), c = i % cols;
+                const posX = (c / (cols - 1)) * 100, posY = (r / (3 - 1)) * 100;
+                const cardWrapper = document.createElement('div');
+                cardWrapper.className = 'character-card'; cardWrapper.id = `card-wrapper-${i}`;
+
+                const s = statsDB[i] || { matches: 0, qualified: 0, gold: 0, bestPlace: '-' };
+                cardWrapper.innerHTML = `
+                    <div class="card-front" onclick="flipCard(event, ${i})">
+                        <div class="avatar" style="background-image: var(--bg-grid-0); background-position: ${posX}% ${posY}%;"></div>
+                        <p>${coffeeMenu[i]}</p>
+                        <div style="width:100%;" onclick="event.stopPropagation();">
+                            <div class="card-actions">
+                                <button class="action-sub-btn join-btn" onclick="handleSelect(event, ${i})">${gameMode==='single'?'選入':'調配'}</button>
+                                <button class="action-sub-btn flip-btn" onclick="flipCard(event, ${i})">戰績</button>
+                            </div>
+                            <button class="action-sub-btn full-btn" onclick="openFullscreen(${i}, ${posX}, ${posY})">🔎 大賽數據</button>
+                        </div>
+                    </div>
+                    <div class="card-back" onclick="event.stopPropagation(); flipCard(event, ${i})">
+                        <div class="avatar" style="background-image: var(--bg-grid-1); background-position: ${posX}% ${posY}%;"></div>
+                        <div class="mini-stats">賽:${s.matches} 晉:${s.qualified}<br>得分:${s.gold} 歷史:${s.bestPlace}</div>
+                        <button class="action-sub-btn flip-btn" style="width:100%; margin-top:2px;" onclick="event.stopPropagation(); flipCard(event, ${i})">返回正面</button>
+                    </div>
+                `;
+                gridSelect.appendChild(cardWrapper);
+            }
+        }
+
+        function flipCard(event, id) { event.stopPropagation(); document.getElementById(`card-wrapper-${id}`).classList.toggle('flipped'); }
+        
+        function openFullscreen(id, posX, posY) {
+            const s = statsDB[id] || { matches: 0, qualified: 0, gold: 0, bestPlace: '-' };
+            document.getElementById('fs-title').innerText = `🏆 ${coffeeMenu[id]} WSC大賽履歷`;
+            document.getElementById('fs-stat-m').innerText = s.matches;
+            document.getElementById('fs-stat-q').innerText = s.qualified;
+            document.getElementById('fs-stat-g').innerText = s.gold;
+            document.getElementById('fs-stat-b').innerText = s.bestPlace;
+            
+            document.getElementById('fs-card').classList.remove('flipped');
+            document.getElementById('fs-img-front').style.backgroundImage = 'var(--bg-grid-0)';
+            document.getElementById('fs-img-front').style.backgroundPosition = `${posX}% ${posY}%`;
+            document.getElementById('fs-img-back').style.backgroundImage = 'var(--bg-grid-1)';
+            document.getElementById('fs-img-back').style.backgroundPosition = `${posX}% ${posY}%`;
+            
+            document.getElementById('fs-overlay').classList.add('active');
+        }
+        function flipFullscreenCard() { document.getElementById('fs-card').classList.toggle('flipped'); }
+        function closeFullscreen() { document.getElementById('fs-overlay').classList.remove('active'); }
+
+        function handleSelect(event, id) {
+            event.stopPropagation();
+            const card = document.getElementById(`card-wrapper-${id}`);
+            const index = poolRunners.findIndex(r => r.id === id);
+            const r = Math.floor(id / cols), c = id % cols;
+            const posX = (c / (cols - 1)) * 100, posY = (r / (3 - 1)) * 100;
+
+            if (index > -1) {
+                poolRunners.splice(index, 1);
+                card.className = 'character-card';
+            } else {
+                const limit = gameMode === 'single' ? 4 : 3;
+                if (poolRunners.length >= limit) return;
+                poolRunners.push({ id, name: coffeeMenu[id], posX, posY });
+            }
+
+            document.querySelectorAll('.character-card').forEach(cc => {
+                const cid = parseInt(cc.dataset.id || cc.id.replace('card-wrapper-',''));
+                const pIdx = poolRunners.findIndex(pr => pr.id === cid);
+                if(pIdx === -1) cc.className = 'character-card';
+                else if(gameMode === 'relay' && pIdx === 0) cc.className = 'character-card selected-captain';
+                else cc.className = 'character-card selected';
+            });
+
+            updateSelectTip();
+        }
+
+        function triggerRaceStart() {
+            poolRunners.forEach(runner => { statsDB[runner.id].matches += 1; });
+            localStorage.setItem('wsc_syphon_db_v1', JSON.stringify(statsDB));
+
+            document.getElementById('setup-view').classList.add('hidden');
+            document.getElementById('mode-selector-bar').classList.add('hidden');
+            document.getElementById('race-view').classList.remove('hidden');
+
+            updateSynthState('race');
+            if (gameMode === 'single') {
+                currentStage = 'Semi1';
+                setupSingleBattle();
+            } else {
+                setupRelayBattle();
+            }
+        }
+
+        /* ==================== 🥇 經典單品組與核心沖煮核心邏輯 ==================== */
+        function setupSingleBattle() {
+            document.getElementById('next-stage-btn').classList.add('hidden');
+            document.getElementById('stir-btn').classList.remove('hidden');
+            matchScore = { p1: 0, p2: 0 };
+            userStirCount = 0;
+            currentDrawdownHeight = 100;
+            document.getElementById('water-mask').style.height = '100%';
+            document.getElementById('score-text').innerText = "技術與感官審核階段";
+
+            if (currentStage === 'Semi1') {
+                document.getElementById('race-title').innerText = `💥 WSC 準決賽第一組 (1vs1 風味比拼)`;
+                currentMatchRunners = [poolRunners[0], poolRunners[1]];
+            } else if (currentStage === 'Semi2') {
+                document.getElementById('race-title').innerText = `💥 WSC 準決賽第二組 (1vs1 風味比拼)`;
+                currentMatchRunners = [poolRunners[2], poolRunners[3]];
+            } else if (currentStage === 'Final') {
+                document.getElementById('race-title').innerText = `🔥 WSC 世界總決賽冠軍戰 (頂峰對決)`;
+                currentMatchRunners = [qualifiedRunners[0], qualifiedRunners[1]];
+            }
+
+            document.getElementById('p1-name').innerText = currentMatchRunners[0].name;
+            document.getElementById('p2-name').innerText = currentMatchRunners[1].name;
+            
+            const p1Ava = document.getElementById('p1-avatar');
+            const p2Ava = document.getElementById('p2-avatar');
+            p1Ava.style.backgroundImage = 'var(--bg-grid-1)';
+            p1Ava.style.backgroundPosition = `${currentMatchRunners[0].posX}% ${currentMatchRunners[0].posY}%`;
+            p2Ava.style.backgroundImage = 'var(--bg-grid-1)';
+            p2Ava.style.backgroundPosition = `${currentMatchRunners[1].posX}% ${currentMatchRunners[1].posY}%`;
+
+            runSyphonSimulation();
+        }
+
+        function playerManualStir() {
+            userStirCount++;
+            const n1 = document.getElementById('p1-node');
+            const n2 = document.getElementById('p2-node');
+            n1.style.filter = "brightness(2) contrast(1.5)";
+            n2.style.filter = "brightness(2) contrast(1.5)";
+            setTimeout(() => {
+                n1.style.filter = "none"; n2.style.filter = "none";
+            }, 100);
+            document.getElementById('race-announcement').innerText = `👋 選手使用了 WSC 大師級十字攪拌！目前累計有效攪拌：${userStirCount} 次！`;
+        }
+
+        function runSyphonSimulation() {
+            extractionPhase = 'heat';
+            document.getElementById('race-announcement').innerText = "【階段1：熱水吸上上壺】下壺完全沸騰，熱水經由玻璃管急速吸至上壺中！";
+            
+            const p1Node = document.getElementById('p1-node');
+            const p2Node = document.getElementById('p2-node');
+            
+            let timer = 0;
+            raceInterval = setInterval(() => {
+                timer += 30;
+
+                if (timer === 1000) {
+                    extractionPhase = 'stir1';
+                    document.getElementById('race-announcement').innerText = "【階段2：咖啡粉投入與第一次攪拌】倒粉入水，請快點擊上方進行十字攪拌調和對流！";
+                } else if (timer === 2500) {
+                    extractionPhase = 'stir2';
+                    document.getElementById('race-announcement').innerText = "【階段3：燜蒸對流】維持火力，咖啡顆粒在萃取室中進行360度環形高速熱對流。";
+                } else if (timer === 4000) {
+                    extractionPhase = 'drawdown';
+                    document.getElementById('race-announcement').innerText = "【階段4：撤火、水位急速下降（Drawdown）】關閉火源！下壺冷卻收縮，咖啡液穿過濾布下墜吸回！";
+                    document.getElementById('stir-btn').classList.add('hidden');
+                }
+
+                if (extractionPhase === 'heat' || extractionPhase === 'stir1' || extractionPhase === 'stir2') {
+                    let p1X = 135 + Math.sin(timer / 60) * 35 + (Math.random() * 8 - 4);
+                    let p1Y = 120 + Math.cos(timer / 60) * 35 + (Math.random() * 8 - 4);
+                    let p2X = 135 + Math.sin((timer / 60) + Math.PI) * 30 + (Math.random() * 8 - 4);
+                    let p2Y = 120 + Math.cos((timer / 60) + Math.PI) * 30 + (Math.random() * 8 - 4);
+
+                    p1Node.style.left = p1X + 'px'; p1Node.style.top = p1Y + 'px';
+                    p2Node.style.left = p2X + 'px'; p2Node.style.top = p2Y + 'px';
+                } else if (extractionPhase === 'drawdown') {
+                    if (currentDrawdownHeight > 0) {
+                        currentDrawdownHeight -= 1.8; 
+                        document.getElementById('water-mask').style.height = currentDrawdownHeight + '%';
+                    }
+                    let p1X = 135 + Math.sin(timer / 30) * (currentDrawdownHeight * 0.3);
+                    let p1Y = 190 + (100 - currentDrawdownHeight) * 0.6 + Math.cos(timer / 30) * 5;
+                    let p2X = 135 + Math.sin((timer / 30) + Math.PI) * (currentDrawdownHeight * 0.25);
+                    let p2Y = 194 + (100 - currentDrawdownHeight) * 0.6 + Math.cos((timer / 30) + Math.PI) * 5;
+
+                    p1Node.style.left = p1X + 'px'; p1Node.style.top = p1Y + 'px';
+                    p2Node.style.left = p2X + 'px'; p2Node.style.top = p2Y + 'px';
+                }
+
+                if (timer >= 6000) {
+                    clearInterval(raceInterval);
+                    extractionPhase = 'serve';
+                    document.getElementById('water-mask').style.height = '0%';
+                    evaluateWscSensoryScores();
+                }
+            }, 30);
+        }
+
+        function evaluateWscSensoryScores() {
+            let stirBonus = (userStirCount >= 3 && userStirCount <= 6) ? 15 : 5;
+            
+            let p1Base = 65 + stirBonus + Math.floor(Math.random() * 20);
+            let p2Base = 60 + stirBonus + Math.floor(Math.random() * 20);
+
+            matchScore.p1 = p1Base;
+            matchScore.p2 = p2Base;
+
+            document.getElementById('score-text').innerText = `總分：${matchScore.p1}對${matchScore.p2}`;
+            
+            let winnerText = matchScore.p1 >= matchScore.p2 ? currentMatchRunners[0].name : currentMatchRunners[1].name;
+            document.getElementById('race-announcement').innerHTML = `☕ <b>【出杯評分完成】咖啡液完美倒出呈獻給評審團！</b><br>
+                📊 ${currentMatchRunners[0].name} 得分：${matchScore.p1}分 (香氣/風味/粉丘成型優異)<br>
+                📊 ${currentMatchRunners[1].name} 得分：${matchScore.p2}分 (萃取飽滿度佳)<br>
+                🏆 評審宣布本輪勝出者：<b>${winnerText}</b>`;
+
+            handleMatchEnd();
+        }
+
+        function handleMatchEnd() {
+            const winner = matchScore.p1 >= matchScore.p2 ? currentMatchRunners[0] : currentMatchRunners[1];
+            const nextBtn = document.getElementById('next-stage-btn');
+            
+            if (currentStage === 'Semi1' || currentStage === 'Semi2') {
+                statsDB[winner.id].qualified += 1;
+                localStorage.setItem('wsc_syphon_db_v1', JSON.stringify(statsDB));
+                qualifiedRunners.push(winner);
+
+                nextBtn.innerText = currentStage === 'Semi1' ? "進行下一組單品對決" : "進入 WSC 冠軍決賽";
+                nextBtn.classList.remove('hidden');
+            } else if (currentStage === 'Final') {
+                statsDB[winner.id].gold += Math.max(matchScore.p1, matchScore.p2); 
+
+                const loser = matchScore.p1 >= matchScore.p2 ? currentMatchRunners[1] : currentMatchRunners[0];
+                [[winner, 1], [loser, 2]].forEach(([runner, place]) => {
+                    const curBest = statsDB[runner.id].bestPlace;
+                    if (curBest === '-' || place < parseInt(curBest)) statsDB[runner.id].bestPlace = `WSC 世界第 ${place} 名`;
+                });
+                
+                localStorage.setItem('wsc_syphon_db_v1', JSON.stringify(statsDB));
+                setTimeout(() => showFinalPodiumDisplay(), 1500);
+            }
+        }
+
+        /* ==================== 🔄 創意咖啡大師賽（連續展演出杯） ==================== */
+        function setupRelayBattle() {
+            document.getElementById('race-title').innerText = "🔥 WSC 創意咖啡組 (Signature Beverage Continuous Run)";
+            document.getElementById('next-stage-btn').classList.add('hidden');
+            document.getElementById('stir-btn').classList.remove('hidden');
+            
+            relayMatchIndex = 0;
+            relayScores = { user: 0, cpu: 0 };
+            document.getElementById('score-text').innerText = "創意多層次調和比拼";
+
+            cpuTeamRunners = [];
+            for(let b=0; b<3; b++){
+                let rId = Math.floor(Math.random() * totalRunners);
+                let row = Math.floor(rId / cols), col = rId % cols;
+                cpuTeamRunners.push({ id: rId, name: `國際大師-${coffeeMenu[rId]}`, posX: (col/(cols-1))*100, posY: (row/(3-1))*100 });
+            }
+
+            startRelayRound();
+        }
+
+        function startRelayRound() {
+            let uRunner = poolRunners[relayMatchIndex];
+            let cRunner = cpuTeamRunners[relayMatchIndex];
+            userStirCount = 0;
+            currentDrawdownHeight = 100;
+            document.getElementById('water-mask').style.height = '100%';
+
+            document.getElementById('p1-name').innerText = `(你)${uRunner.name}`;
+            document.getElementById('p2-name').innerText = `(對手)${cRunner.name}`;
+            
+            const p1Ava = document.getElementById('p1-avatar');
+            const p2Ava = document.getElementById('p2-avatar');
+            const p1Node = document.getElementById('p1-node');
+            const p2Node = document.getElementById('p2-node');
+            p1Ava.style.backgroundImage = 'var(--bg-grid-1)';
+            p1Ava.style.backgroundPosition = `${uRunner.posX}% ${uRunner.posY}%`;
+            p2Ava.style.backgroundImage = 'var(--bg-grid-1)';
+            p2Ava.style.backgroundPosition = `${cRunner.posX}% ${cRunner.posY}%`;
+
+            document.getElementById('race-announcement').innerText = `創意組第 ${relayMatchIndex+1} 款核心調和風味開始沖煮！請準備攪拌！`;
+
+            let timer = 0;
+            raceInterval = setInterval(() => {
+                timer += 30;
+                
+                if (timer < 1200) {
+                    extractionPhase = 'stir1';
+                    let p1X = 135 + Math.sin(timer / 50) * 35;
+                    let p1Y = 120 + Math.cos(timer / 50) * 35;
+                    let p2X = 135 + Math.sin((timer / 50) + Math.PI) * 25;
+                    let p2Y = 120 + Math.cos((timer / 50) + Math.PI) * 25;
+                    p1Node.style.left = p1X + 'px'; p1Node.style.top = p1Y + 'px';
+                    p2Node.style.left = p2X + 'px'; p2Node.style.top = p2Y + 'px';
+                } else {
+                    extractionPhase = 'drawdown';
+                    if (currentDrawdownHeight > 0) {
+                        currentDrawdownHeight -= 2.5;
+                        document.getElementById('water-mask').style.height = currentDrawdownHeight + '%';
+                    }
+                    let p1X = 135 + Math.sin(timer / 20) * (currentDrawdownHeight * 0.2);
+                    let p1Y = 200 + (100 - currentDrawdownHeight) * 0.5;
+                    let p2X = 135 + Math.sin((timer / 20) + Math.PI) * (currentDrawdownHeight * 0.15);
+                    let p2Y = 202 + (100 - currentDrawdownHeight) * 0.5;
+                    p1Node.style.left = p1X + 'px'; p1Node.style.top = p1Y + 'px';
+                    p2Node.style.left = p2X + 'px'; p2Node.style.top = p2Y + 'px';
+                }
+
+                if (timer >= 2400) {
+                    clearInterval(raceInterval);
+                    let stirOk = (userStirCount >= 2 && userStirCount <= 5);
+                    let userWin = Math.random() > (stirOk ? 0.35 : 0.6); 
+
+                    if(userWin) { relayScores.user += 85 + Math.floor(Math.random()*15); } 
+                    else { relayScores.cpu += 80 + Math.floor(Math.random()*15); }
+
+                    document.getElementById('score-text').innerText = `總積分比拼中`;
+                    document.getElementById('race-announcement').innerText = userWin ? `🎉 本小組風味融合度極高，拿下評審團高分！` : `❌ 調和層次不夠明顯，此輪由對手勝出。`;
+
+                    setTimeout(() => {
+                        relayMatchIndex++;
+                        if(relayMatchIndex < 3) {
+                            startRelayRound();
+                        } else {
+                            handleRelayBattleEnd();
+                        }
+                    }, 1500);
+                }
+            }, 30);
+        }
+
+        function handleRelayBattleEnd() {
+            document.getElementById('stir-btn').classList.add('hidden');
+            if(relayScores.user > relayScores.cpu) {
+                poolRunners.forEach(r => { statsDB[r.id].gold += Math.floor(relayScores.user / 3); });
+                document.getElementById('race-announcement').innerHTML = `🎉 <b>創意大師賽圓滿成功！你成功榮獲 WSC 創意組世界總冠軍！</b>`;
+            } else {
+                document.getElementById('race-announcement').innerHTML = "❌ <b>總分惜敗！國際大師的調配結構更為驚艷，再接再厲！</b>";
+            }
+
+            poolRunners.forEach(r => {
+                const place = relayScores.user > relayScores.cpu ? 1 : 2;
+                statsDB[r.id].bestPlace = `創意組世界第 ${place} 名`;
+            });
+            localStorage.setItem('wsc_syphon_db_v1', JSON.stringify(statsDB));
+
+            const nextBtn = document.getElementById('next-stage-btn');
+            nextBtn.innerText = "前往 WSC 閉幕頒獎典禮"; nextBtn.classList.remove('hidden');
+        }
+
+        function advanceStage() {
+            if (gameMode === 'single') {
+                if (currentStage === 'Semi1') {
+                    currentStage = 'Semi2'; setupSingleBattle();
+                } else if (currentStage === 'Semi2') {
+                    currentStage = 'Final'; setupSingleBattle();
+                }
+            } else {
+                showFinalPodiumDisplay();
+            }
+        }
+
+        /* ==================== 🏆 大賽最終頒獎台結算 ==================== */
+        function showFinalPodiumDisplay() {
+            document.getElementById('race-view').classList.add('hidden');
+            document.getElementById('result-view').classList.remove('hidden');
+            updateSynthState('lobby');
+
+            const podium = document.getElementById('podium'); podium.innerHTML = '';
+            const resultList = document.getElementById('result-list'); resultList.innerHTML = '<h3>WSC 官方計分榜單：</h3>';
+
+            if (gameMode === 'single') {
+                document.getElementById('result-header').innerText = "🏆 WSC 單品組總決賽名次 🏆";
+                let winner = matchScore.p1 >= matchScore.p2 ? currentMatchRunners[0] : currentMatchRunners[1];
+                let runnerUp = matchScore.p1 >= matchScore.p2 ? currentMatchRunners[1] : currentMatchRunners[0];
+
+                [[winner, 1], [runnerUp, 2]].forEach(([runner, place]) => {
+                    if (place <= 2) {
+                        const pDiv = document.createElement('div'); pDiv.className = `podium-place`;
+                        pDiv.style.order = place === 1 ? 2 : 1;
+                        pDiv.innerHTML = `<div class="avatar" style="background-image: var(--bg-grid-0); background-position: ${runner.posX}% ${runner.posY}%;"></div>
+                            <div class="podium-block p-${place}">世界第 ${place}</div>`;
+                        podium.appendChild(pDiv);
+                    }
+                    const rDiv = document.createElement('div'); rDiv.className = 'result-item';
+                    rDiv.innerHTML = `<strong>WSC 世界第 ${place} 名</strong><div class="avatar" style="width:36px; height:36px; margin-left:10px; background-image: var(--bg-grid-0); background-position: ${runner.posX}% ${runner.posY}%;"></div><span>${runner.name} (大賽金牌履歷認證)</span>`;
+                    resultList.appendChild(rDiv);
+                });
+            } else {
+                document.getElementById('result-header').innerText = "🏆 WSC 創意組多層次總分決算 🏆";
+                const isUserWin = relayScores.user > relayScores.cpu;
+                
+                const rDiv = document.createElement('div'); rDiv.className = 'result-item';
+                rDiv.innerHTML = `<strong>${isUserWin?'👑 大賽金牌':'榮譽銀牌'}</strong><span>你的團隊總得分：(${relayScores.user}分) vs 國際頂尖團隊：(${relayScores.cpu}分)</span>`;
+                resultList.appendChild(rDiv);
+            }
+        }
+
+        function resetGame() {
+            poolRunners.length = 0; qualifiedRunners.length = 0; currentMatchRunners.length = 0;
+            clearInterval(raceInterval);
+            
+            document.getElementById('result-view').className = 'view-panel hidden';
+            document.getElementById('race-view').className = 'view-panel hidden';
+            document.getElementById('setup-view').className = 'view-panel';
+            document.getElementById('mode-selector-bar').className = 'mode-selector';
+            
+            updateSynthState('lobby');
+            updateSelectTip(); renderCharacterCards();
+        }
+
+        function clearData() {
+            if(confirm("確定要重設地端所有世界大賽的歷史評審分數與頭銜紀錄嗎？")) { localStorage.removeItem('wsc_syphon_db_v1'); location.reload(); }
+        }
+
+        function exportJSON() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(statsDB, null, 4));
+            const dl = document.createElement('a'); dl.setAttribute("href", dataStr);
+            dl.setAttribute("download", `WSC世界虹吸大賽履歷庫_${new Date().toISOString().slice(0,10)}.json`);
+            document.body.appendChild(dl); dl.click(); dl.remove();
+        }
+        function importJSON(input) {
+            const file = input.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const d = JSON.parse(e.target.result);
+                    if (typeof d === 'object' && d['0']) {
+                        statsDB = d; localStorage.setItem('wsc_syphon_db_v1', JSON.stringify(statsDB));
+                        alert("🎉 WSC 賽事數據與榮譽大師圖鑑成功還原！"); renderCharacterCards();
+                    }
+                } catch(c) { alert("檔案讀取失敗。"); }
+            };
+            reader.readAsText(file); input.value = '';
+        }
+    </script>
+</body>
+</html>
